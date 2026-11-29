@@ -4,35 +4,62 @@ package cloudwatchlogs
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
-	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	internalauth "github.com/aws/aws-sdk-go-v2/internal/auth"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
-	smithyendpoints "github.com/aws/smithy-go/endpoints"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Lists log events from the specified log group. You can list all the log events
-// or filter the results using a filter pattern, a time range, and the name of the
-// log stream. You must have the logs:FilterLogEvents permission to perform this
-// operation. You can specify the log group to search by using either
-// logGroupIdentifier or logGroupName . You must include one of these two
-// parameters, but you can't include both. By default, this operation returns as
-// many log events as can fit in 1 MB (up to 10,000 log events) or all the events
-// found within the specified time range. If the results include a token, that
-// means there are more log events available. You can get additional results by
-// specifying the token in a subsequent call. This operation can return empty
-// results while there are more log events available through the token. The
-// returned log events are sorted by event timestamp, the timestamp when the event
-// was ingested by CloudWatch Logs, and the ID of the PutLogEvents request. If you
-// are using CloudWatch cross-account observability, you can use this operation in
-// a monitoring account and view data from the linked source accounts. For more
-// information, see CloudWatch cross-account observability (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html)
-// .
+// or filter the results using one or more of the following:
+//
+//   - A filter pattern
+//
+//   - A time range
+//
+//   - The log stream name, or a log stream name prefix that matches multiple log
+//     streams
+//
+// You must have the logs:FilterLogEvents permission to perform this operation.
+//
+// You can specify the log group to search by using either logGroupIdentifier or
+// logGroupName . You must include one of these two parameters, but you can't
+// include both.
+//
+// FilterLogEvents is a paginated operation. Each page returned can contain up to
+// 1 MB of log events or up to 10,000 log events. A returned page might only be
+// partially full, or even empty. For example, if the result of a query would
+// return 15,000 log events, the first page isn't guaranteed to have 10,000 log
+// events even if they all fit into 1 MB.
+//
+// Partially full or empty pages don't necessarily mean that pagination is
+// finished. If the results include a nextToken , there might be more log events
+// available. You can return these additional log events by providing the nextToken
+// in a subsequent FilterLogEvents operation. If the results don't include a
+// nextToken , then pagination is finished.
+//
+// Specifying the limit parameter only guarantees that a single page doesn't
+// return more log events than the specified limit, but it might return fewer
+// events than the limit. This is the expected API behavior.
+//
+// The returned log events are sorted by event timestamp, the timestamp when the
+// event was ingested by CloudWatch Logs, and the ID of the PutLogEvents request.
+// By default, the events are returned in ascending timestamp order (oldest first).
+// To return events in descending timestamp order (newest first), set the
+// startFromHead parameter to false .
+//
+// If you are using CloudWatch cross-account observability, you can use this
+// operation in a monitoring account and view data from the linked source accounts.
+// For more information, see [CloudWatch cross-account observability].
+//
+// If you are using [log transformation], the FilterLogEvents operation returns only the original
+// versions of log events, before they were transformed. To view the transformed
+// versions, you must use a [CloudWatch Logs query.]
+//
+// [log transformation]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Transformation.html
+// [CloudWatch cross-account observability]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html
+// [CloudWatch Logs query.]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html
 func (c *Client) FilterLogEvents(ctx context.Context, params *FilterLogEventsInput, optFns ...func(*Options)) (*FilterLogEventsOutput, error) {
 	if params == nil {
 		params = &FilterLogEventsInput{}
@@ -55,14 +82,18 @@ type FilterLogEventsInput struct {
 	// returned.
 	EndTime *int64
 
-	// The filter pattern to use. For more information, see Filter and Pattern Syntax (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html)
-	// . If not provided, all the events are matched.
+	// The filter pattern to use. For more information, see [Filter and Pattern Syntax].
+	//
+	// If not provided, all the events are matched.
+	//
+	// [Filter and Pattern Syntax]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html
 	FilterPattern *string
 
 	// If the value is true, the operation attempts to provide responses that contain
 	// events from multiple log streams within the log group, interleaved in a single
 	// response. If the value is false, all the matched log events in the first log
 	// stream are searched first, then those in the next log stream, and so on.
+	//
 	// Important As of June 17, 2019, this parameter is ignored and the value is
 	// assumed to be true. The response from this operation always interleaves events
 	// from multiple log streams within a log group.
@@ -77,40 +108,106 @@ type FilterLogEventsInput struct {
 
 	// Specify either the name or ARN of the log group to view log events from. If the
 	// log group is in a source account and you are using a monitoring account, you
-	// must use the log group ARN. You must include either logGroupIdentifier or
-	// logGroupName , but not both.
+	// must use the log group ARN.
+	//
+	// You must include either logGroupIdentifier or logGroupName , but not both.
 	LogGroupIdentifier *string
 
-	// The name of the log group to search. You must include either logGroupIdentifier
-	// or logGroupName , but not both.
+	// The name of the log group to search.
+	//
+	// You must include either logGroupIdentifier or logGroupName , but not both.
 	LogGroupName *string
 
 	// Filters the results to include only events from log streams that have names
-	// starting with this prefix. If you specify a value for both logStreamNamePrefix
-	// and logStreamNames , but the value for logStreamNamePrefix does not match any
-	// log stream names specified in logStreamNames , the action returns an
-	// InvalidParameterException error.
+	// starting with this prefix.
+	//
+	// If you specify a value for both logStreamNamePrefix and logStreamNames , the
+	// action returns an InvalidParameterException error.
 	LogStreamNamePrefix *string
 
-	// Filters the results to only logs from the log streams in this list. If you
-	// specify a value for both logStreamNamePrefix and logStreamNames , the action
-	// returns an InvalidParameterException error.
+	// Filters the results to only logs from the log streams in this list.
+	//
+	// If you specify a value for both logStreamNames and logStreamNamePrefix , the
+	// action returns an InvalidParameterException error.
 	LogStreamNames []string
 
 	// The token for the next set of events to return. (You received this token from a
 	// previous call.)
 	NextToken *string
 
+	// If the value is true, the earliest log events are returned first. If the value
+	// is false, the latest log events are returned first. The default value is true.
+	//
+	// The startFromHead parameter sets the sort direction on the first request. On
+	// subsequent requests, the nextToken determines the sort direction. To continue
+	// paginating in the same direction, provide the returned nextToken . If you
+	// provide both nextToken and startFromHead , the direction of the nextToken is
+	// used.
+	//
+	// Setting startFromHead to false is supported only when startTime is on or after
+	// Jan 1, 2024 00:00:00 UTC . A request with startFromHead set to false and a
+	// startTime before this date returns an InvalidParameterException .
+	StartFromHead *bool
+
 	// The start of the time range, expressed as the number of milliseconds after Jan
 	// 1, 1970 00:00:00 UTC . Events with a timestamp before this time are not returned.
+	//
+	// Set startTime explicitly to reduce the chances of empty pages in the response.
 	StartTime *int64
 
 	// Specify true to display the log event fields with all sensitive data unmasked
-	// and visible. The default is false . To use this operation with this parameter,
-	// you must be signed into an account with the logs:Unmask permission.
+	// and visible. The default is false .
+	//
+	// To use this operation with this parameter, you must be signed into an account
+	// with the logs:Unmask permission.
 	Unmask bool
 
 	noSmithyDocumentSerde
+}
+
+func (v *FilterLogEventsInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.FilterLogEventsRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *FilterLogEventsInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.EndTime != nil {
+		s.WriteInt64(schemas.FilterLogEventsRequest_endTime, *v.EndTime)
+	}
+	if v.FilterPattern != nil {
+		s.WriteString(schemas.FilterLogEventsRequest_filterPattern, *v.FilterPattern)
+	}
+	if v.Interleaved != nil {
+		s.WriteBool(schemas.FilterLogEventsRequest_interleaved, *v.Interleaved)
+	}
+	if v.Limit != nil {
+		s.WriteInt32(schemas.FilterLogEventsRequest_limit, *v.Limit)
+	}
+	if v.LogGroupIdentifier != nil {
+		s.WriteString(schemas.FilterLogEventsRequest_logGroupIdentifier, *v.LogGroupIdentifier)
+	}
+	if v.LogGroupName != nil {
+		s.WriteString(schemas.FilterLogEventsRequest_logGroupName, *v.LogGroupName)
+	}
+	if v.LogStreamNamePrefix != nil {
+		s.WriteString(schemas.FilterLogEventsRequest_logStreamNamePrefix, *v.LogStreamNamePrefix)
+	}
+	if v.LogStreamNames != nil {
+		serializeInputLogStreamNames(s, schemas.FilterLogEventsRequest_logStreamNames, v.LogStreamNames)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.FilterLogEventsRequest_nextToken, *v.NextToken)
+	}
+	if v.StartFromHead != nil {
+		s.WriteBool(schemas.FilterLogEventsRequest_startFromHead, *v.StartFromHead)
+	}
+	if v.StartTime != nil {
+		s.WriteInt64(schemas.FilterLogEventsRequest_startTime, *v.StartTime)
+	}
+	if v.Unmask != false {
+		s.WriteBool(schemas.FilterLogEventsRequest_unmask, v.Unmask)
+	}
 }
 
 type FilterLogEventsOutput struct {
@@ -118,13 +215,17 @@ type FilterLogEventsOutput struct {
 	// The matched events.
 	Events []types.FilteredLogEvent
 
-	// The token to use when requesting the next set of items. The token expires after
-	// 24 hours.
+	// The token for the next set of items in the sorting direction specified by the
+	// startFromHead parameter in the first request. The token expires after 24 hours.
+	//
+	// If the results don't include a nextToken , then pagination is finished.
 	NextToken *string
 
-	// Important As of May 15, 2020, this parameter is no longer supported. This
-	// parameter returns an empty list. Indicates which log streams have been searched
-	// and whether each has been searched completely.
+	//  Important As of May 15, 2020, this parameter is no longer supported. This
+	// parameter returns an empty list.
+	//
+	// Indicates which log streams have been searched and whether each has been
+	// searched completely.
 	SearchedLogStreams []types.SearchedLogStream
 
 	// Metadata pertaining to the operation's result.
@@ -133,61 +234,55 @@ type FilterLogEventsOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *FilterLogEventsOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.FilterLogEventsResponse)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *FilterLogEventsOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.Events != nil {
+		serializeFilteredLogEvents(s, schemas.FilterLogEventsResponse_events, v.Events)
+	}
+	if v.NextToken != nil {
+		s.WriteString(schemas.FilterLogEventsResponse_nextToken, *v.NextToken)
+	}
+	if v.SearchedLogStreams != nil {
+		serializeSearchedLogStreams(s, schemas.FilterLogEventsResponse_searchedLogStreams, v.SearchedLogStreams)
+	}
+}
+func (v *FilterLogEventsOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.FilterLogEventsResponse, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.FilterLogEventsResponse_events:
+			return deserializeFilteredLogEvents(d, schemas.FilterLogEventsResponse_events, &v.Events)
+		case schemas.FilterLogEventsResponse_nextToken:
+			v.NextToken = new(string)
+			return d.ReadString(schemas.FilterLogEventsResponse_nextToken, v.NextToken)
+		case schemas.FilterLogEventsResponse_searchedLogStreams:
+			return deserializeSearchedLogStreams(d, schemas.FilterLogEventsResponse_searchedLogStreams, &v.SearchedLogStreams)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationFilterLogEventsMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsAwsjson11_serializeOpFilterLogEvents{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.FilterLogEvents, schemas.FilterLogEventsRequest, schemas.FilterLogEventsResponse)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsAwsjson11_deserializeOpFilterLogEvents{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.FilterLogEvents, schemas.FilterLogEventsRequest, schemas.FilterLogEventsResponse), output: &FilterLogEventsOutput{}}, middleware.After); err != nil {
 		return err
 	}
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddClientRequestIDMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddComputeContentLengthMiddleware(stack); err != nil {
-		return err
-	}
+
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
-	if err = v4.AddComputePayloadSHA256Middleware(stack); err != nil {
+	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetryMiddlewares(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addHTTPSignerV4Middleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addFilterLogEventsResolveEndpointMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opFilterLogEvents(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecursionDetection(stack); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -199,19 +294,14 @@ func (c *Client) addOperationFilterLogEventsMiddlewares(stack *middleware.Stack,
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
-	if err = addendpointDisableHTTPSMiddleware(stack, options); err != nil {
+	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
 }
-
-// FilterLogEventsAPIClient is a client that implements the FilterLogEvents
-// operation.
-type FilterLogEventsAPIClient interface {
-	FilterLogEvents(context.Context, *FilterLogEventsInput, ...func(*Options)) (*FilterLogEventsOutput, error)
-}
-
-var _ FilterLogEventsAPIClient = (*Client)(nil)
 
 // FilterLogEventsPaginatorOptions is the paginator options for FilterLogEvents
 type FilterLogEventsPaginatorOptions struct {
@@ -276,6 +366,9 @@ func (p *FilterLogEventsPaginator) NextPage(ctx context.Context, optFns ...func(
 	}
 	params.Limit = limit
 
+	optFns = append([]func(*Options){
+		addIsPaginatorUserAgent,
+	}, optFns...)
 	result, err := p.client.FilterLogEvents(ctx, &params, optFns...)
 	if err != nil {
 		return nil, err
@@ -295,134 +388,10 @@ func (p *FilterLogEventsPaginator) NextPage(ctx context.Context, optFns ...func(
 	return result, nil
 }
 
-func newServiceMetadataMiddleware_opFilterLogEvents(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		SigningName:   "logs",
-		OperationName: "FilterLogEvents",
-	}
+// FilterLogEventsAPIClient is a client that implements the FilterLogEvents
+// operation.
+type FilterLogEventsAPIClient interface {
+	FilterLogEvents(context.Context, *FilterLogEventsInput, ...func(*Options)) (*FilterLogEventsOutput, error)
 }
 
-type opFilterLogEventsResolveEndpointMiddleware struct {
-	EndpointResolver EndpointResolverV2
-	BuiltInResolver  builtInParameterResolver
-}
-
-func (*opFilterLogEventsResolveEndpointMiddleware) ID() string {
-	return "ResolveEndpointV2"
-}
-
-func (m *opFilterLogEventsResolveEndpointMiddleware) HandleSerialize(ctx context.Context, in middleware.SerializeInput, next middleware.SerializeHandler) (
-	out middleware.SerializeOutput, metadata middleware.Metadata, err error,
-) {
-	if awsmiddleware.GetRequiresLegacyEndpoints(ctx) {
-		return next.HandleSerialize(ctx, in)
-	}
-
-	req, ok := in.Request.(*smithyhttp.Request)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown transport type %T", in.Request)
-	}
-
-	if m.EndpointResolver == nil {
-		return out, metadata, fmt.Errorf("expected endpoint resolver to not be nil")
-	}
-
-	params := EndpointParameters{}
-
-	m.BuiltInResolver.ResolveBuiltIns(&params)
-
-	var resolvedEndpoint smithyendpoints.Endpoint
-	resolvedEndpoint, err = m.EndpointResolver.ResolveEndpoint(ctx, params)
-	if err != nil {
-		return out, metadata, fmt.Errorf("failed to resolve service endpoint, %w", err)
-	}
-
-	req.URL = &resolvedEndpoint.URI
-
-	for k := range resolvedEndpoint.Headers {
-		req.Header.Set(
-			k,
-			resolvedEndpoint.Headers.Get(k),
-		)
-	}
-
-	authSchemes, err := internalauth.GetAuthenticationSchemes(&resolvedEndpoint.Properties)
-	if err != nil {
-		var nfe *internalauth.NoAuthenticationSchemesFoundError
-		if errors.As(err, &nfe) {
-			// if no auth scheme is found, default to sigv4
-			signingName := "logs"
-			signingRegion := m.BuiltInResolver.(*builtInResolver).Region
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-
-		}
-		var ue *internalauth.UnSupportedAuthenticationSchemeSpecifiedError
-		if errors.As(err, &ue) {
-			return out, metadata, fmt.Errorf(
-				"This operation requests signer version(s) %v but the client only supports %v",
-				ue.UnsupportedSchemes,
-				internalauth.SupportedSchemes,
-			)
-		}
-	}
-
-	for _, authScheme := range authSchemes {
-		switch authScheme.(type) {
-		case *internalauth.AuthenticationSchemeV4:
-			v4Scheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4)
-			var signingName, signingRegion string
-			if v4Scheme.SigningName == nil {
-				signingName = "logs"
-			} else {
-				signingName = *v4Scheme.SigningName
-			}
-			if v4Scheme.SigningRegion == nil {
-				signingRegion = m.BuiltInResolver.(*builtInResolver).Region
-			} else {
-				signingRegion = *v4Scheme.SigningRegion
-			}
-			if v4Scheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4Scheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-			break
-		case *internalauth.AuthenticationSchemeV4A:
-			v4aScheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4A)
-			if v4aScheme.SigningName == nil {
-				v4aScheme.SigningName = aws.String("logs")
-			}
-			if v4aScheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4aScheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, *v4aScheme.SigningName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, v4aScheme.SigningRegionSet[0])
-			break
-		case *internalauth.AuthenticationSchemeNone:
-			break
-		}
-	}
-
-	return next.HandleSerialize(ctx, in)
-}
-
-func addFilterLogEventsResolveEndpointMiddleware(stack *middleware.Stack, options Options) error {
-	return stack.Serialize.Insert(&opFilterLogEventsResolveEndpointMiddleware{
-		EndpointResolver: options.EndpointResolverV2,
-		BuiltInResolver: &builtInResolver{
-			Region:       options.Region,
-			UseDualStack: options.EndpointOptions.UseDualStackEndpoint,
-			UseFIPS:      options.EndpointOptions.UseFIPSEndpoint,
-			Endpoint:     options.BaseEndpoint,
-		},
-	}, "ResolveEndpoint", middleware.After)
-}
+var _ FilterLogEventsAPIClient = (*Client)(nil)
