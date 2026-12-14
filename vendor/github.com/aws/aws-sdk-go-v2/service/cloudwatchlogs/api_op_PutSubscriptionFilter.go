@@ -4,38 +4,49 @@ package cloudwatchlogs
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
-	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	internalauth "github.com/aws/aws-sdk-go-v2/internal/auth"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/schemas"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
-	smithyendpoints "github.com/aws/smithy-go/endpoints"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Creates or updates a subscription filter and associates it with the specified
 // log group. With subscription filters, you can subscribe to a real-time stream of
-// log events ingested through PutLogEvents (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html)
-// and have them delivered to a specific destination. When log events are sent to
-// the receiving service, they are Base64 encoded and compressed with the GZIP
-// format. The following destinations are supported for subscription filters:
+// log events ingested through [PutLogEvents]and have them delivered to a specific destination.
+// When log events are sent to the receiving service, they are Base64 encoded and
+// compressed with the GZIP format.
+//
+// The following destinations are supported for subscription filters:
+//
 //   - An Amazon Kinesis data stream belonging to the same account as the
 //     subscription filter, for same-account delivery.
-//   - A logical destination created with PutDestination (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutDestination.html)
-//     that belongs to a different account, for cross-account delivery. We currently
-//     support Kinesis Data Streams and Kinesis Data Firehose as logical destinations.
+//
+//   - A logical destination created with [PutDestination]that belongs to a different account, for
+//     cross-account delivery. We currently support Kinesis Data Streams and Firehose
+//     as logical destinations.
+//
 //   - An Amazon Kinesis Data Firehose delivery stream that belongs to the same
 //     account as the subscription filter, for same-account delivery.
+//
 //   - An Lambda function that belongs to the same account as the subscription
 //     filter, for same-account delivery.
 //
 // Each log group can have up to two subscription filters associated with it. If
 // you are updating an existing filter, you must specify the correct name in
-// filterName . To perform a PutSubscriptionFilter operation for any destination
-// except a Lambda function, you must also have the iam:PassRole permission.
+// filterName .
+//
+// Using regular expressions in filter patterns is supported. For these filters,
+// there is a quotas of quota of two regular expression patterns within a single
+// filter pattern. There is also a quota of five regular expression patterns per
+// log group. For more information about using regular expressions in filter
+// patterns, see [Filter pattern syntax for metric filters, subscription filters, filter log events, and Live Tail].
+//
+// To perform a PutSubscriptionFilter operation for any destination except a
+// Lambda function, you must also have the iam:PassRole permission.
+//
+// [PutDestination]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutDestination.html
+// [PutLogEvents]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html
+// [Filter pattern syntax for metric filters, subscription filters, filter log events, and Live Tail]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html
 func (c *Client) PutSubscriptionFilter(ctx context.Context, params *PutSubscriptionFilterInput, optFns ...func(*Options)) (*PutSubscriptionFilterOutput, error) {
 	if params == nil {
 		params = &PutSubscriptionFilterInput{}
@@ -55,26 +66,33 @@ type PutSubscriptionFilterInput struct {
 
 	// The ARN of the destination to deliver matching log events to. Currently, the
 	// supported destinations are:
+	//
 	//   - An Amazon Kinesis stream belonging to the same account as the subscription
 	//   filter, for same-account delivery.
+	//
 	//   - A logical destination (specified using an ARN) belonging to a different
-	//   account, for cross-account delivery. If you're setting up a cross-account
-	//   subscription, the destination must have an IAM policy associated with it. The
-	//   IAM policy must allow the sender to send logs to the destination. For more
-	//   information, see PutDestinationPolicy (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutDestinationPolicy.html)
-	//   .
+	//   account, for cross-account delivery.
+	//
+	// If you're setting up a cross-account subscription, the destination must have an
+	//   IAM policy associated with it. The IAM policy must allow the sender to send logs
+	//   to the destination. For more information, see [PutDestinationPolicy].
+	//
 	//   - A Kinesis Data Firehose delivery stream belonging to the same account as
 	//   the subscription filter, for same-account delivery.
+	//
 	//   - A Lambda function belonging to the same account as the subscription filter,
 	//   for same-account delivery.
+	//
+	// [PutDestinationPolicy]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutDestinationPolicy.html
 	//
 	// This member is required.
 	DestinationArn *string
 
 	// A name for the subscription filter. If you are updating an existing filter, you
 	// must specify the correct name in filterName . To find the name of the filter
-	// currently associated with a log group, use DescribeSubscriptionFilters (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DescribeSubscriptionFilters.html)
-	// .
+	// currently associated with a log group, use [DescribeSubscriptionFilters].
+	//
+	// [DescribeSubscriptionFilters]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DescribeSubscriptionFilters.html
 	//
 	// This member is required.
 	FilterName *string
@@ -89,11 +107,35 @@ type PutSubscriptionFilterInput struct {
 	// This member is required.
 	LogGroupName *string
 
+	// This parameter is valid only for log groups that have an active log
+	// transformer. For more information about log transformers, see [PutTransformer].
+	//
+	// If the log group uses either a log-group level or account-level transformer,
+	// and you specify true , the subscription filter will be applied on the
+	// transformed version of the log events instead of the original ingested log
+	// events.
+	//
+	// [PutTransformer]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutTransformer.html
+	ApplyOnTransformedLogs bool
+
 	// The method used to distribute log data to the destination. By default, log data
 	// is grouped by log stream, but the grouping can be set to random for a more even
 	// distribution. This property is only applicable when the destination is an Amazon
 	// Kinesis data stream.
 	Distribution types.Distribution
+
+	// A list of system fields to include in the log events sent to the subscription
+	// destination. Valid values are @aws.account , @aws.region , and @source.log .
+	// These fields provide source information for centralized log data in the
+	// forwarded payload.
+	EmitSystemFields []string
+
+	// A filter expression that specifies which log events should be processed by this
+	// subscription filter based on system fields such as source account and source
+	// region. Uses selection criteria syntax with operators like = , != , AND , OR ,
+	// IN , NOT IN . Example: @aws.region NOT IN ["cn-north-1"] or @aws.account =
+	// "123456789012" AND @aws.region = "us-east-1" . Maximum length: 2000 characters.
+	FieldSelectionCriteria *string
 
 	// The ARN of an IAM role that grants CloudWatch Logs permissions to deliver
 	// ingested log events to the destination stream. You don't need to provide the ARN
@@ -103,6 +145,42 @@ type PutSubscriptionFilterInput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PutSubscriptionFilterInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PutSubscriptionFilterRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutSubscriptionFilterInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.ApplyOnTransformedLogs != false {
+		s.WriteBool(schemas.PutSubscriptionFilterRequest_applyOnTransformedLogs, v.ApplyOnTransformedLogs)
+	}
+	if v.DestinationArn != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_destinationArn, *v.DestinationArn)
+	}
+	if v.Distribution != "" {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_distribution, string(v.Distribution))
+	}
+	if v.EmitSystemFields != nil {
+		serializeEmitSystemFields(s, schemas.PutSubscriptionFilterRequest_emitSystemFields, v.EmitSystemFields)
+	}
+	if v.FieldSelectionCriteria != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_fieldSelectionCriteria, *v.FieldSelectionCriteria)
+	}
+	if v.FilterName != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_filterName, *v.FilterName)
+	}
+	if v.FilterPattern != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_filterPattern, *v.FilterPattern)
+	}
+	if v.LogGroupName != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_logGroupName, *v.LogGroupName)
+	}
+	if v.RoleArn != nil {
+		s.WriteString(schemas.PutSubscriptionFilterRequest_roleArn, *v.RoleArn)
+	}
+}
+
 type PutSubscriptionFilterOutput struct {
 	// Metadata pertaining to the operation's result.
 	ResultMetadata middleware.Metadata
@@ -110,64 +188,42 @@ type PutSubscriptionFilterOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PutSubscriptionFilterOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(nil)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutSubscriptionFilterOutput) SerializeMembers(s smithy.ShapeSerializer) {
+}
+func (v *PutSubscriptionFilterOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, nil, func(s *smithy.Schema) error {
+		switch s {
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPutSubscriptionFilterMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsAwsjson11_serializeOpPutSubscriptionFilter{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutSubscriptionFilter, schemas.PutSubscriptionFilterRequest, nil)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsAwsjson11_deserializeOpPutSubscriptionFilter{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutSubscriptionFilter, schemas.PutSubscriptionFilterRequest, nil), output: &PutSubscriptionFilterOutput{}}, middleware.After); err != nil {
 		return err
 	}
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddClientRequestIDMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddComputeContentLengthMiddleware(stack); err != nil {
-		return err
-	}
+
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
-	if err = v4.AddComputePayloadSHA256Middleware(stack); err != nil {
+	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetryMiddlewares(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addHTTPSignerV4Middleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addPutSubscriptionFilterResolveEndpointMiddleware(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpPutSubscriptionFilterValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opPutSubscriptionFilter(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -179,140 +235,11 @@ func (c *Client) addOperationPutSubscriptionFilterMiddlewares(stack *middleware.
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
-	if err = addendpointDisableHTTPSMiddleware(stack, options); err != nil {
+	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
-}
-
-func newServiceMetadataMiddleware_opPutSubscriptionFilter(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		SigningName:   "logs",
-		OperationName: "PutSubscriptionFilter",
-	}
-}
-
-type opPutSubscriptionFilterResolveEndpointMiddleware struct {
-	EndpointResolver EndpointResolverV2
-	BuiltInResolver  builtInParameterResolver
-}
-
-func (*opPutSubscriptionFilterResolveEndpointMiddleware) ID() string {
-	return "ResolveEndpointV2"
-}
-
-func (m *opPutSubscriptionFilterResolveEndpointMiddleware) HandleSerialize(ctx context.Context, in middleware.SerializeInput, next middleware.SerializeHandler) (
-	out middleware.SerializeOutput, metadata middleware.Metadata, err error,
-) {
-	if awsmiddleware.GetRequiresLegacyEndpoints(ctx) {
-		return next.HandleSerialize(ctx, in)
-	}
-
-	req, ok := in.Request.(*smithyhttp.Request)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown transport type %T", in.Request)
-	}
-
-	if m.EndpointResolver == nil {
-		return out, metadata, fmt.Errorf("expected endpoint resolver to not be nil")
-	}
-
-	params := EndpointParameters{}
-
-	m.BuiltInResolver.ResolveBuiltIns(&params)
-
-	var resolvedEndpoint smithyendpoints.Endpoint
-	resolvedEndpoint, err = m.EndpointResolver.ResolveEndpoint(ctx, params)
-	if err != nil {
-		return out, metadata, fmt.Errorf("failed to resolve service endpoint, %w", err)
-	}
-
-	req.URL = &resolvedEndpoint.URI
-
-	for k := range resolvedEndpoint.Headers {
-		req.Header.Set(
-			k,
-			resolvedEndpoint.Headers.Get(k),
-		)
-	}
-
-	authSchemes, err := internalauth.GetAuthenticationSchemes(&resolvedEndpoint.Properties)
-	if err != nil {
-		var nfe *internalauth.NoAuthenticationSchemesFoundError
-		if errors.As(err, &nfe) {
-			// if no auth scheme is found, default to sigv4
-			signingName := "logs"
-			signingRegion := m.BuiltInResolver.(*builtInResolver).Region
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-
-		}
-		var ue *internalauth.UnSupportedAuthenticationSchemeSpecifiedError
-		if errors.As(err, &ue) {
-			return out, metadata, fmt.Errorf(
-				"This operation requests signer version(s) %v but the client only supports %v",
-				ue.UnsupportedSchemes,
-				internalauth.SupportedSchemes,
-			)
-		}
-	}
-
-	for _, authScheme := range authSchemes {
-		switch authScheme.(type) {
-		case *internalauth.AuthenticationSchemeV4:
-			v4Scheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4)
-			var signingName, signingRegion string
-			if v4Scheme.SigningName == nil {
-				signingName = "logs"
-			} else {
-				signingName = *v4Scheme.SigningName
-			}
-			if v4Scheme.SigningRegion == nil {
-				signingRegion = m.BuiltInResolver.(*builtInResolver).Region
-			} else {
-				signingRegion = *v4Scheme.SigningRegion
-			}
-			if v4Scheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4Scheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-			break
-		case *internalauth.AuthenticationSchemeV4A:
-			v4aScheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4A)
-			if v4aScheme.SigningName == nil {
-				v4aScheme.SigningName = aws.String("logs")
-			}
-			if v4aScheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4aScheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, *v4aScheme.SigningName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, v4aScheme.SigningRegionSet[0])
-			break
-		case *internalauth.AuthenticationSchemeNone:
-			break
-		}
-	}
-
-	return next.HandleSerialize(ctx, in)
-}
-
-func addPutSubscriptionFilterResolveEndpointMiddleware(stack *middleware.Stack, options Options) error {
-	return stack.Serialize.Insert(&opPutSubscriptionFilterResolveEndpointMiddleware{
-		EndpointResolver: options.EndpointResolverV2,
-		BuiltInResolver: &builtInResolver{
-			Region:       options.Region,
-			UseDualStack: options.EndpointOptions.UseDualStackEndpoint,
-			UseFIPS:      options.EndpointOptions.UseFIPSEndpoint,
-			Endpoint:     options.BaseEndpoint,
-		},
-	}, "ResolveEndpoint", middleware.After)
 }
