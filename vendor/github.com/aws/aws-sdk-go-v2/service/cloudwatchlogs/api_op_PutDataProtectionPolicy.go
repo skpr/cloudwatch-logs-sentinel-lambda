@@ -4,38 +4,41 @@ package cloudwatchlogs
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
-	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	internalauth "github.com/aws/aws-sdk-go-v2/internal/auth"
-	smithyendpoints "github.com/aws/smithy-go/endpoints"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/schemas"
+	smithy "github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Creates a data protection policy for the specified log group. A data protection
 // policy can help safeguard sensitive data that's ingested by the log group by
-// auditing and masking the sensitive log data. Sensitive data is detected and
-// masked when it is ingested into the log group. When you set a data protection
-// policy, log events ingested into the log group before that time are not masked.
+// auditing and masking the sensitive log data.
+//
+// Sensitive data is detected and masked when it is ingested into the log group.
+// When you set a data protection policy, log events ingested into the log group
+// before that time are not masked.
+//
 // By default, when a user views a log event that includes masked data, the
 // sensitive data is replaced by asterisks. A user who has the logs:Unmask
-// permission can use a GetLogEvents (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_GetLogEvents.html)
-// or FilterLogEvents (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_FilterLogEvents.html)
-// operation with the unmask parameter set to true to view the unmasked log
-// events. Users with the logs:Unmask can also view unmasked data in the
-// CloudWatch Logs console by running a CloudWatch Logs Insights query with the
-// unmask query command. For more information, including a list of types of data
-// that can be audited and masked, see Protect sensitive log data with masking (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data.html)
-// . The PutDataProtectionPolicy operation applies to only the specified log
-// group. You can also use PutAccountPolicy (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutAccountPolicy.html)
-// to create an account-level data protection policy that applies to all log groups
-// in the account, including both existing log groups and log groups that are
-// created level. If a log group has its own data protection policy and the account
-// also has an account-level data protection policy, then the two policies are
-// cumulative. Any sensitive term specified in either policy is masked.
+// permission can use a [GetLogEvents]or [FilterLogEvents] operation with the unmask parameter set to true to
+// view the unmasked log events. Users with the logs:Unmask can also view unmasked
+// data in the CloudWatch Logs console by running a CloudWatch Logs Insights query
+// with the unmask query command.
+//
+// For more information, including a list of types of data that can be audited and
+// masked, see [Protect sensitive log data with masking].
+//
+// The PutDataProtectionPolicy operation applies to only the specified log group.
+// You can also use [PutAccountPolicy]to create an account-level data protection policy that applies
+// to all log groups in the account, including both existing log groups and log
+// groups that are created level. If a log group has its own data protection policy
+// and the account also has an account-level data protection policy, then the two
+// policies are cumulative. Any sensitive term specified in either policy is
+// masked.
+//
+// [Protect sensitive log data with masking]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data.html
+// [FilterLogEvents]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_FilterLogEvents.html
+// [PutAccountPolicy]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutAccountPolicy.html
+// [GetLogEvents]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_GetLogEvents.html
 func (c *Client) PutDataProtectionPolicy(ctx context.Context, params *PutDataProtectionPolicyInput, optFns ...func(*Options)) (*PutDataProtectionPolicyOutput, error) {
 	if params == nil {
 		params = &PutDataProtectionPolicyInput{}
@@ -58,35 +61,60 @@ type PutDataProtectionPolicyInput struct {
 	// This member is required.
 	LogGroupIdentifier *string
 
-	// Specify the data protection policy, in JSON. This policy must include two JSON
-	// blocks:
+	// Specify the data protection policy, in JSON.
+	//
+	// This policy must include two JSON blocks:
+	//
 	//   - The first block must include both a DataIdentifer array and an Operation
 	//   property with an Audit action. The DataIdentifer array lists the types of
 	//   sensitive data that you want to mask. For more information about the available
-	//   options, see Types of data that you can mask (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data-types.html)
-	//   . The Operation property with an Audit action is required to find the
-	//   sensitive data terms. This Audit action must contain a FindingsDestination
-	//   object. You can optionally use that FindingsDestination object to list one or
-	//   more destinations to send audit findings to. If you specify destinations such as
-	//   log groups, Kinesis Data Firehose streams, and S3 buckets, they must already
-	//   exist.
+	//   options, see [Types of data that you can mask].
+	//
+	// The Operation property with an Audit action is required to find the sensitive
+	//   data terms. This Audit action must contain a FindingsDestination object. You
+	//   can optionally use that FindingsDestination object to list one or more
+	//   destinations to send audit findings to. If you specify destinations such as log
+	//   groups, Firehose streams, and S3 buckets, they must already exist.
+	//
 	//   - The second block must include both a DataIdentifer array and an Operation
 	//   property with an Deidentify action. The DataIdentifer array must exactly match
-	//   the DataIdentifer array in the first block of the policy. The Operation
-	//   property with the Deidentify action is what actually masks the data, and it
-	//   must contain the "MaskConfig": {} object. The "MaskConfig": {} object must be
-	//   empty.
+	//   the DataIdentifer array in the first block of the policy.
+	//
+	// The Operation property with the Deidentify action is what actually masks the
+	//   data, and it must contain the "MaskConfig": {} object. The "MaskConfig": {}
+	//   object must be empty.
+	//
 	// For an example data protection policy, see the Examples section on this page.
-	// The contents of the two DataIdentifer arrays must match exactly. In addition to
-	// the two JSON blocks, the policyDocument can also include Name , Description ,
-	// and Version fields. The Name is used as a dimension when CloudWatch Logs
-	// reports audit findings metrics to CloudWatch. The JSON specified in
-	// policyDocument can be up to 30,720 characters.
+	//
+	// The contents of the two DataIdentifer arrays must match exactly.
+	//
+	// In addition to the two JSON blocks, the policyDocument can also include Name ,
+	// Description , and Version fields. The Name is used as a dimension when
+	// CloudWatch Logs reports audit findings metrics to CloudWatch.
+	//
+	// The JSON specified in policyDocument can be up to 30,720 characters.
+	//
+	// [Types of data that you can mask]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data-types.html
 	//
 	// This member is required.
 	PolicyDocument *string
 
 	noSmithyDocumentSerde
+}
+
+func (v *PutDataProtectionPolicyInput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PutDataProtectionPolicyRequest)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutDataProtectionPolicyInput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LogGroupIdentifier != nil {
+		s.WriteString(schemas.PutDataProtectionPolicyRequest_logGroupIdentifier, *v.LogGroupIdentifier)
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.PutDataProtectionPolicyRequest_policyDocument, *v.PolicyDocument)
+	}
 }
 
 type PutDataProtectionPolicyOutput struct {
@@ -106,64 +134,60 @@ type PutDataProtectionPolicyOutput struct {
 	noSmithyDocumentSerde
 }
 
+func (v *PutDataProtectionPolicyOutput) Serialize(s smithy.ShapeSerializer) {
+	s.WriteStruct(schemas.PutDataProtectionPolicyResponse)
+	v.SerializeMembers(s)
+	s.CloseStruct()
+}
+
+func (v *PutDataProtectionPolicyOutput) SerializeMembers(s smithy.ShapeSerializer) {
+	if v.LastUpdatedTime != nil {
+		s.WriteInt64(schemas.PutDataProtectionPolicyResponse_lastUpdatedTime, *v.LastUpdatedTime)
+	}
+	if v.LogGroupIdentifier != nil {
+		s.WriteString(schemas.PutDataProtectionPolicyResponse_logGroupIdentifier, *v.LogGroupIdentifier)
+	}
+	if v.PolicyDocument != nil {
+		s.WriteString(schemas.PutDataProtectionPolicyResponse_policyDocument, *v.PolicyDocument)
+	}
+}
+func (v *PutDataProtectionPolicyOutput) Deserialize(d smithy.ShapeDeserializer) error {
+	return smithy.ReadStruct(d, schemas.PutDataProtectionPolicyResponse, func(s *smithy.Schema) error {
+		switch s {
+		case schemas.PutDataProtectionPolicyResponse_lastUpdatedTime:
+			v.LastUpdatedTime = new(int64)
+			return d.ReadInt64(schemas.PutDataProtectionPolicyResponse_lastUpdatedTime, v.LastUpdatedTime)
+		case schemas.PutDataProtectionPolicyResponse_logGroupIdentifier:
+			v.LogGroupIdentifier = new(string)
+			return d.ReadString(schemas.PutDataProtectionPolicyResponse_logGroupIdentifier, v.LogGroupIdentifier)
+		case schemas.PutDataProtectionPolicyResponse_policyDocument:
+			v.PolicyDocument = new(string)
+			return d.ReadString(schemas.PutDataProtectionPolicyResponse_policyDocument, v.PolicyDocument)
+		}
+		return nil
+	})
+}
 func (c *Client) addOperationPutDataProtectionPolicyMiddlewares(stack *middleware.Stack, options Options) (err error) {
-	err = stack.Serialize.Add(&awsAwsjson11_serializeOpPutDataProtectionPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Serialize.Add(&serializeRequestMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutDataProtectionPolicy, schemas.PutDataProtectionPolicyRequest, schemas.PutDataProtectionPolicyResponse)}, middleware.After); err != nil {
 		return err
 	}
-	err = stack.Deserialize.Add(&awsAwsjson11_deserializeOpPutDataProtectionPolicy{}, middleware.After)
-	if err != nil {
+	if err := stack.Deserialize.Add(&deserializeResponseMiddleware{options: &options, operationSchema: smithy.NewOperationSchema(schemas.PutDataProtectionPolicy, schemas.PutDataProtectionPolicyRequest, schemas.PutDataProtectionPolicyResponse), output: &PutDataProtectionPolicyOutput{}}, middleware.After); err != nil {
 		return err
 	}
-	if err = addlegacyEndpointContextSetter(stack, options); err != nil {
-		return err
-	}
-	if err = addSetLoggerMiddleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddClientRequestIDMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddComputeContentLengthMiddleware(stack); err != nil {
-		return err
-	}
+
 	if err = addResolveEndpointMiddleware(stack, options); err != nil {
 		return err
 	}
-	if err = v4.AddComputePayloadSHA256Middleware(stack); err != nil {
+	if err = addComputePayloadSHA256(stack); err != nil {
 		return err
 	}
-	if err = addRetryMiddlewares(stack, options); err != nil {
+	if err = addRecordResponseTiming(stack, options); err != nil {
 		return err
 	}
-	if err = addHTTPSignerV4Middleware(stack, options); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRawResponseToMetadata(stack); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecordResponseTiming(stack); err != nil {
-		return err
-	}
-	if err = addClientUserAgent(stack, options); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddErrorCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = smithyhttp.AddCloseResponseBodyMiddleware(stack); err != nil {
-		return err
-	}
-	if err = addPutDataProtectionPolicyResolveEndpointMiddleware(stack, options); err != nil {
+	if err = addCredentialSource(stack, options); err != nil {
 		return err
 	}
 	if err = addOpPutDataProtectionPolicyValidationMiddleware(stack); err != nil {
-		return err
-	}
-	if err = stack.Initialize.Add(newServiceMetadataMiddleware_opPutDataProtectionPolicy(options.Region), middleware.Before); err != nil {
-		return err
-	}
-	if err = awsmiddleware.AddRecursionDetection(stack); err != nil {
 		return err
 	}
 	if err = addRequestIDRetrieverMiddleware(stack); err != nil {
@@ -175,140 +199,11 @@ func (c *Client) addOperationPutDataProtectionPolicyMiddlewares(stack *middlewar
 	if err = addRequestResponseLogging(stack, options); err != nil {
 		return err
 	}
-	if err = addendpointDisableHTTPSMiddleware(stack, options); err != nil {
+	if err = addDisableHTTPSMiddleware(stack, options); err != nil {
+		return err
+	}
+	if err = addInterceptors(stack, options); err != nil {
 		return err
 	}
 	return nil
-}
-
-func newServiceMetadataMiddleware_opPutDataProtectionPolicy(region string) *awsmiddleware.RegisterServiceMetadata {
-	return &awsmiddleware.RegisterServiceMetadata{
-		Region:        region,
-		ServiceID:     ServiceID,
-		SigningName:   "logs",
-		OperationName: "PutDataProtectionPolicy",
-	}
-}
-
-type opPutDataProtectionPolicyResolveEndpointMiddleware struct {
-	EndpointResolver EndpointResolverV2
-	BuiltInResolver  builtInParameterResolver
-}
-
-func (*opPutDataProtectionPolicyResolveEndpointMiddleware) ID() string {
-	return "ResolveEndpointV2"
-}
-
-func (m *opPutDataProtectionPolicyResolveEndpointMiddleware) HandleSerialize(ctx context.Context, in middleware.SerializeInput, next middleware.SerializeHandler) (
-	out middleware.SerializeOutput, metadata middleware.Metadata, err error,
-) {
-	if awsmiddleware.GetRequiresLegacyEndpoints(ctx) {
-		return next.HandleSerialize(ctx, in)
-	}
-
-	req, ok := in.Request.(*smithyhttp.Request)
-	if !ok {
-		return out, metadata, fmt.Errorf("unknown transport type %T", in.Request)
-	}
-
-	if m.EndpointResolver == nil {
-		return out, metadata, fmt.Errorf("expected endpoint resolver to not be nil")
-	}
-
-	params := EndpointParameters{}
-
-	m.BuiltInResolver.ResolveBuiltIns(&params)
-
-	var resolvedEndpoint smithyendpoints.Endpoint
-	resolvedEndpoint, err = m.EndpointResolver.ResolveEndpoint(ctx, params)
-	if err != nil {
-		return out, metadata, fmt.Errorf("failed to resolve service endpoint, %w", err)
-	}
-
-	req.URL = &resolvedEndpoint.URI
-
-	for k := range resolvedEndpoint.Headers {
-		req.Header.Set(
-			k,
-			resolvedEndpoint.Headers.Get(k),
-		)
-	}
-
-	authSchemes, err := internalauth.GetAuthenticationSchemes(&resolvedEndpoint.Properties)
-	if err != nil {
-		var nfe *internalauth.NoAuthenticationSchemesFoundError
-		if errors.As(err, &nfe) {
-			// if no auth scheme is found, default to sigv4
-			signingName := "logs"
-			signingRegion := m.BuiltInResolver.(*builtInResolver).Region
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-
-		}
-		var ue *internalauth.UnSupportedAuthenticationSchemeSpecifiedError
-		if errors.As(err, &ue) {
-			return out, metadata, fmt.Errorf(
-				"This operation requests signer version(s) %v but the client only supports %v",
-				ue.UnsupportedSchemes,
-				internalauth.SupportedSchemes,
-			)
-		}
-	}
-
-	for _, authScheme := range authSchemes {
-		switch authScheme.(type) {
-		case *internalauth.AuthenticationSchemeV4:
-			v4Scheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4)
-			var signingName, signingRegion string
-			if v4Scheme.SigningName == nil {
-				signingName = "logs"
-			} else {
-				signingName = *v4Scheme.SigningName
-			}
-			if v4Scheme.SigningRegion == nil {
-				signingRegion = m.BuiltInResolver.(*builtInResolver).Region
-			} else {
-				signingRegion = *v4Scheme.SigningRegion
-			}
-			if v4Scheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4Scheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, signingName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, signingRegion)
-			break
-		case *internalauth.AuthenticationSchemeV4A:
-			v4aScheme, _ := authScheme.(*internalauth.AuthenticationSchemeV4A)
-			if v4aScheme.SigningName == nil {
-				v4aScheme.SigningName = aws.String("logs")
-			}
-			if v4aScheme.DisableDoubleEncoding != nil {
-				// The signer sets an equivalent value at client initialization time.
-				// Setting this context value will cause the signer to extract it
-				// and override the value set at client initialization time.
-				ctx = internalauth.SetDisableDoubleEncoding(ctx, *v4aScheme.DisableDoubleEncoding)
-			}
-			ctx = awsmiddleware.SetSigningName(ctx, *v4aScheme.SigningName)
-			ctx = awsmiddleware.SetSigningRegion(ctx, v4aScheme.SigningRegionSet[0])
-			break
-		case *internalauth.AuthenticationSchemeNone:
-			break
-		}
-	}
-
-	return next.HandleSerialize(ctx, in)
-}
-
-func addPutDataProtectionPolicyResolveEndpointMiddleware(stack *middleware.Stack, options Options) error {
-	return stack.Serialize.Insert(&opPutDataProtectionPolicyResolveEndpointMiddleware{
-		EndpointResolver: options.EndpointResolverV2,
-		BuiltInResolver: &builtInResolver{
-			Region:       options.Region,
-			UseDualStack: options.EndpointOptions.UseDualStackEndpoint,
-			UseFIPS:      options.EndpointOptions.UseFIPSEndpoint,
-			Endpoint:     options.BaseEndpoint,
-		},
-	}, "ResolveEndpoint", middleware.After)
 }
