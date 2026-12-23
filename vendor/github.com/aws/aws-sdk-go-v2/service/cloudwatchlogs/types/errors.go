@@ -7,9 +7,63 @@ import (
 	smithy "github.com/aws/smithy-go"
 )
 
-// The event was already logged. PutLogEvents actions are now always accepted and
-// never return DataAlreadyAcceptedException regardless of whether a given batch
-// of log events has already been accepted.
+// You don't have sufficient permissions to perform this action.
+type AccessDeniedException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *AccessDeniedException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *AccessDeniedException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *AccessDeniedException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "AccessDeniedException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *AccessDeniedException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// This operation attempted to create a resource that already exists.
+type ConflictException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *ConflictException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *ConflictException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *ConflictException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "ConflictException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *ConflictException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// The event was already logged.
+//
+// PutLogEvents actions are now always accepted and never return
+// DataAlreadyAcceptedException regardless of whether a given batch of log events
+// has already been accepted.
 type DataAlreadyAcceptedException struct {
 	Message *string
 
@@ -36,6 +90,62 @@ func (e *DataAlreadyAcceptedException) ErrorCode() string {
 	return *e.ErrorCodeOverride
 }
 func (e *DataAlreadyAcceptedException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// An internal server error occurred while processing the request. This exception
+// is returned when the service encounters an unexpected condition that prevents it
+// from fulfilling the request.
+type InternalServerException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *InternalServerException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *InternalServerException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *InternalServerException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "InternalServerException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *InternalServerException) ErrorFault() smithy.ErrorFault { return smithy.FaultServer }
+
+// An internal error occurred during the streaming of log data. This exception is
+// thrown when there's an issue with the internal streaming mechanism used by the
+// GetLogObject operation.
+type InternalStreamingException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *InternalStreamingException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *InternalStreamingException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *InternalStreamingException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "InternalStreamingException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *InternalStreamingException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
 
 // The operation is not valid on the specified resource.
 type InvalidOperationException struct {
@@ -91,6 +201,7 @@ func (e *InvalidParameterException) ErrorFault() smithy.ErrorFault { return smit
 
 // The sequence token is not valid. You can get the correct sequence token in the
 // expectedSequenceToken field in the InvalidSequenceTokenException message.
+//
 // PutLogEvents actions are now always accepted and never return
 // InvalidSequenceTokenException regardless of receiving an invalid sequence token.
 type InvalidSequenceTokenException struct {
@@ -147,10 +258,12 @@ func (e *LimitExceededException) ErrorCode() string {
 func (e *LimitExceededException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
 
 // The query string is not valid. Details about this error are displayed in a
-// QueryCompileError object. For more information, see QueryCompileError (https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_QueryCompileError.html)
-// . For more information about valid query syntax, see CloudWatch Logs Insights
-// Query Syntax (https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html)
-// .
+// QueryCompileError object. For more information, see [QueryCompileError].
+//
+// For more information about valid query syntax, see [CloudWatch Logs Insights Query Syntax].
+//
+// [CloudWatch Logs Insights Query Syntax]: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html
+// [QueryCompileError]: https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_QueryCompileError.html
 type MalformedQueryException struct {
 	Message *string
 
@@ -256,6 +369,32 @@ func (e *ResourceNotFoundException) ErrorCode() string {
 }
 func (e *ResourceNotFoundException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
 
+// This request exceeds a service quota.
+type ServiceQuotaExceededException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *ServiceQuotaExceededException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *ServiceQuotaExceededException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *ServiceQuotaExceededException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "ServiceQuotaExceededException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *ServiceQuotaExceededException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
 // The service cannot complete the request.
 type ServiceUnavailableException struct {
 	Message *string
@@ -281,6 +420,86 @@ func (e *ServiceUnavailableException) ErrorCode() string {
 	return *e.ErrorCodeOverride
 }
 func (e *ServiceUnavailableException) ErrorFault() smithy.ErrorFault { return smithy.FaultServer }
+
+// This exception is returned if an unknown error occurs during a Live Tail
+// session.
+type SessionStreamingException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *SessionStreamingException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *SessionStreamingException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *SessionStreamingException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "SessionStreamingException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *SessionStreamingException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// This exception is returned in a Live Tail stream when the Live Tail session
+// times out. Live Tail sessions time out after three hours.
+type SessionTimeoutException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *SessionTimeoutException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *SessionTimeoutException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *SessionTimeoutException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "SessionTimeoutException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *SessionTimeoutException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// The request was throttled because of quota limits.
+type ThrottlingException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *ThrottlingException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *ThrottlingException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *ThrottlingException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "ThrottlingException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *ThrottlingException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
 
 // A resource can have no more than 50 tags.
 type TooManyTagsException struct {
@@ -336,3 +555,29 @@ func (e *UnrecognizedClientException) ErrorCode() string {
 	return *e.ErrorCodeOverride
 }
 func (e *UnrecognizedClientException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
+
+// One of the parameters for the request is not valid.
+type ValidationException struct {
+	Message *string
+
+	ErrorCodeOverride *string
+
+	noSmithyDocumentSerde
+}
+
+func (e *ValidationException) Error() string {
+	return fmt.Sprintf("%s: %s", e.ErrorCode(), e.ErrorMessage())
+}
+func (e *ValidationException) ErrorMessage() string {
+	if e.Message == nil {
+		return ""
+	}
+	return *e.Message
+}
+func (e *ValidationException) ErrorCode() string {
+	if e == nil || e.ErrorCodeOverride == nil {
+		return "ValidationException"
+	}
+	return *e.ErrorCodeOverride
+}
+func (e *ValidationException) ErrorFault() smithy.ErrorFault { return smithy.FaultClient }
